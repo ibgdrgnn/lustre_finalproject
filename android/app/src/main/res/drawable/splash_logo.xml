@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <!-- Leaves at top of bottle -->
+    <path
+        android:fillColor="#A8DCC0"
+        android:pathData="M23,11c-0.4,-3.8 1.8,-6.4 5.4,-7.4 0.8,3.2 -0.9,5.8 -5.4,7.4Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M23,11c-3,-2.5 -3.4,-5.3 -1.4,-7.8 3.1,1.4 4,4 1.4,7.8Z" />
+    <!-- Stem -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:pathData="M23,11v3" />
+    <!-- Bottle body -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.7"
+        android:strokeLineJoin="round"
+        android:pathData="M20,14h8v3l2,2v14a2.5,2.5 0 0,1 -2.5,2.5h-7A2.5,2.5 0 0,1 18,33V19l2,-2z" />
+    <!-- Inner bottle liquid / line detail -->
+    <path
+        android:strokeColor="#0B806F"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:pathData="M20.5,25h7" />
+    <!-- Dot detail -->
+    <path
+        android:fillColor="#0B806F"
+        android:pathData="M24,29.6a1.4,1.4 0 1,0 0.001,0Z" />
+</vector>

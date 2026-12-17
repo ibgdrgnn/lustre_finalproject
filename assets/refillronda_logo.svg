@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 160" role="img" aria-labelledby="title desc">
+  <title id="title">RefillRonda — Bottle Sprout</title>
+  <desc id="desc">A simple reusable bottle with a sprouting leaf.</desc>
+  <g transform="translate(28 10)">
+    <path d="M55 52h43v12l11 13v51a10 10 0 0 1-10 10H54a10 10 0 0 1-10-10V77l11-13z" fill="#E5F5EB" stroke="#0C7768" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M66 52V39h21v13" fill="none" stroke="#0C7768" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M76 38c-1-18 8-27 22-30 2 15-5 26-22 30Z" fill="#63B881"/>
+    <path d="M76 39c-12-13-11-25-3-34 12 8 15 18 3 34Z" fill="#0C7768"/>
+    <path d="M76 37 91 14M76 38 73 14" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M58 94h37" stroke="#A8DCC0" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="76" cy="116" r="5" fill="#0C7768"/>
+    <path d="M30 105c0 24 20 42 46 42s46-18 46-42" fill="none" stroke="#BFE8D1" stroke-width="4" stroke-linecap="round"/>
+  </g>
+  <text x="164" y="82" fill="#075C52" font-family="Arial, sans-serif" font-size="42" font-weight="700" letter-spacing="-1.2">Refill<tspan fill="#0C7768">Ronda</tspan></text>
+  <text x="166" y="111" fill="#6D817A" font-family="Arial, sans-serif" font-size="14" letter-spacing="2.2">A LITTLE LESS WASTE</text>
+</svg>

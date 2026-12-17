@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "32300409893",
+    "project_id": "refillronda",
+    "storage_bucket": "refillronda.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:32300409893:android:a29e1dbcffb744f9624bcc",
+        "android_client_info": {
+          "package_name": "com.refillronda_application"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "32300409893-a18kqc0j7q867ai2cdjvhgjrhodqjf3v.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.refillronda_application",
+            "certificate_hash": "1e1adbec2ef770633790572071beef65ac168413"
+          }
+        },
+        {
+          "client_id": "32300409893-m60b5mt8s6csmumlis087h8e1sg50cmo.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDFfm8013OY5O76TKx2O-ylIyhTVu3z8PM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "32300409893-m60b5mt8s6csmumlis087h8e1sg50cmo.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,0 +1,260 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── Helper ──────────────────────────────────────────────────────
+    function isAdmin() {
+      return request.auth != null
+          && (request.auth.uid == 'xVnUXS7uiBVGGaNp4PNPRYhk8lO2'
+              || (request.auth.token.email_verified == true
+                  && request.auth.token.email.lower() == 'lustreashlee@gmail.com'));
+    }
+
+    function validLogId(entryId) {
+      let ref = /databases/$(database)/documents/idCounters/admin;
+      let number = getAfter(ref).data.logs;
+      return number == get(ref).data.logs + 1 && entryId == code('LOG-', number);
+    }
+
+    function adminStep() {
+      let next = request.resource.data;
+      let logId = code('LOG-', next.logs);
+      let lastId = code('PROD-', next.products);
+      let log = /databases/$(database)/documents/auditLogs/$(logId);
+      let product = /databases/$(database)/documents/products/$(lastId);
+      return next.keys().hasOnly(['logs', 'products'])
+        && next.logs is int && next.logs == resource.data.logs + 1
+        && next.products is int
+        && !exists(log) && getAfter(log).data.actorId == request.auth.uid
+        && (next.products == resource.data.products
+          || ((next.products == resource.data.products + 1
+                || (resource.data.products == 0 && next.products == 39))
+            && getAfter(log).data.area == 'products'
+            && !exists(product) && getAfter(product).data.sequence == next.products));
+    }
+
+    match /idCounters/admin {
+      allow get: if isAdmin();
+      allow update: if isAdmin() && adminStep();
+    }
+
+    function validProductId(productId) {
+      let ref = /databases/$(database)/documents/idCounters/admin;
+      let number = request.resource.data.sequence;
+      return number is int && number > get(ref).data.products
+          && number <= getAfter(ref).data.products
+          && productId == code('PROD-', number);
+    }
+
+    // Audit history is append-only. Only the signed-in admin can add
+    // entries, using their own identity and the server timestamp.
+    match /auditLogs/{entryId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && validLogId(entryId)
+        && request.resource.data.keys().hasOnly([
+          'actorId', 'actorEmail', 'createdAt', 'area', 'action',
+          'targetId', 'subject', 'detail'
+        ])
+        && request.resource.data.actorId == request.auth.uid
+        && request.resource.data.actorEmail == request.auth.token.get('email', '')
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.area in [
+          'orders', 'refunds', 'products', 'bottles', 'customers', 'settings'
+        ]
+        && request.resource.data.action is string
+        && request.resource.data.action.size() <= 100
+        && request.resource.data.targetId is string
+        && request.resource.data.targetId.size() <= 1500
+        && request.resource.data.subject is string
+        && request.resource.data.subject.size() <= 1000
+        && request.resource.data.detail is string
+        && request.resource.data.detail.size() <= 2000;
+      allow update, delete: if false;
+    }
+
+    // ── Products ────────────────────────────────────────────────────
+    match /products/{productId} {
+      allow read: if true;
+      allow create: if isAdmin() && validProductId(productId);
+      allow update: if isAdmin() && request.resource.data.sequence == resource.data.sequence;
+    }
+
+    // ── Settings (shop details, etc.) ───────────────────────────────
+    match /settings/{docId} {
+      allow read: if request.auth != null;
+      allow write: if isAdmin();
+    }
+
+    // ── Customers ───────────────────────────────────────────────────
+    function enabled(data) {
+      return data.get('isActive', data.get('accountStatus', 'Active') != 'Disabled') == true;
+    }
+
+    function activeOwner(id) {
+      let profile = get(/databases/$(database)/documents/customers/$(id)).data;
+      return request.auth != null && profile.authUid == request.auth.uid
+          && enabled(profile);
+    }
+
+    match /adminAccounts/{accountId} {
+      function ownsAdminAccount() {
+        return isAdmin() && (accountId == 'ADMIN-0001'
+          ? request.auth.uid == 'xVnUXS7uiBVGGaNp4PNPRYhk8lO2'
+          : request.auth.uid == accountId && request.auth.uid != 'xVnUXS7uiBVGGaNp4PNPRYhk8lO2');
+      }
+      allow get: if ownsAdminAccount();
+      match /notificationReads/admin {
+        allow read, create, update: if ownsAdminAccount();
+      }
+    }
+
+    // Each number is issued in the same transaction as its record.
+    // These two counters contain no account or payment information.
+    function code(prefix, n) {
+      return prefix + (n < 10 ? '000' : n < 100 ? '00' : n < 1000 ? '0' : '') + string(n);
+    }
+
+    function newAccount(id) {
+      let counter = /databases/$(database)/documents/idCounters/customers;
+      let next = get(counter).data.last + 1;
+      return getAfter(counter).data.last == next && id == code('CUST-', next);
+    }
+
+    // One write-only flag per login prevents duplicate registration and
+    // re-registering a disabled account. Flags contain no customer codes.
+    function registrationKey(uid) {
+      return 'u' + hashing.sha256(uid.toUtf8()).toHexString().lower();
+    }
+    function customerStep(uid) {
+      let next = request.resource.data.last;
+      let id = code('CUST-', next);
+      let profile = /databases/$(database)/documents/customers/$(id);
+      let guard = /databases/$(database)/documents/idCounters/registrationGuard;
+      let key = registrationKey(uid);
+      return request.resource.data.keys().hasOnly(['last'])
+          && next is int && next == resource.data.last + 1
+          && !get(guard).data.keys().hasAny([key])
+          && getAfter(guard).data[key] == true
+          && !exists(profile) && getAfter(profile).data.authUid == uid
+          && getAfter(profile).data.customerCode == id;
+    }
+
+    function addRegistration(uid) {
+      let counter = /databases/$(database)/documents/idCounters/customers;
+      let key = registrationKey(uid);
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([key])
+          && !resource.data.keys().hasAny([key])
+          && request.resource.data[key] == true
+          && getAfter(counter).data.last == get(counter).data.last + 1;
+    }
+
+    function checkoutStep(uid) {
+      let next = request.resource.data;
+      let orderId = code('ORD-', resource.data.orders + 1);
+      let order = /databases/$(database)/documents/customers/$(uid)/orders/$(orderId);
+      let lastBottle = code('BTL-', next.bottles);
+      let bottle = /databases/$(database)/documents/customers/$(uid)/bottleRecords/$(lastBottle);
+      return next.keys().hasOnly(['orders','bottles','customerCode'])
+          && next.orders is int && next.bottles is int
+          && next.orders == resource.data.orders + 1
+          && next.bottles >= resource.data.bottles && next.bottles - resource.data.bottles <= 500
+          && !exists(order) && getAfter(order).data.orderNumber == orderId
+          && getAfter(order).data.containerDeposit == 50 * (next.bottles - resource.data.bottles)
+          && (next.bottles == resource.data.bottles ||
+             (!exists(bottle) && getAfter(bottle).data.orderId == orderId));
+    }
+
+    match /idCounters/{kind} {
+      allow get: if request.auth != null && kind in ['customers','checkout'];
+      allow update: if request.auth != null
+          && ((kind == 'customers' && customerStep(request.auth.uid))
+           || (kind == 'registrationGuard' && addRegistration(request.auth.uid))
+           || (kind == 'checkout' && activeOwner(request.resource.data.customerCode)
+             && checkoutStep(request.resource.data.customerCode)));
+    }
+
+    function newOrderNumber(uid, orderId) {
+      let counter = /databases/$(database)/documents/idCounters/checkout;
+      return getAfter(counter).data.orders == get(counter).data.orders + 1
+          && orderId == code('ORD-', getAfter(counter).data.orders)
+          && request.resource.data.orderNumber == orderId
+          && request.resource.data.customerCode == uid && getAfter(counter).data.customerCode == uid;
+    }
+
+    function newBottleNumber(customerId, bottleId) {
+      let counter = /databases/$(database)/documents/idCounters/checkout;
+      let data = request.resource.data;
+      return getAfter(counter).data.customerCode == customerId && data.sequence is int && data.sequence > get(counter).data.bottles
+          && data.sequence <= getAfter(counter).data.bottles
+          && bottleId == code('BTL-', data.sequence) && data.bottleCode == bottleId
+          && data.orderId == code('ORD-', getAfter(counter).data.orders)
+          && !data.keys().hasAny(['legacyBottleId', 'previousBottleId']);
+    }
+
+    match /customers/{customerId} {
+      allow get: if isAdmin() || activeOwner(customerId);
+      allow list: if isAdmin() || (request.auth != null && request.query.limit <= 2
+          && resource.data.authUid == request.auth.uid && resource.data.isActive == true);
+      allow create: if request.auth != null && !isAdmin() && newAccount(customerId)
+          && request.resource.data.authUid == request.auth.uid
+          && request.resource.data.customerCode == customerId
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.isActive == true
+          && !request.resource.data.keys().hasAny(['accountStatus']);
+      allow update: if !request.resource.data.diff(resource.data).affectedKeys()
+          .hasAny(['customerCode','authUid','createdAt'])
+        && (isAdmin() || (activeOwner(customerId)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isActive', 'accountStatus'])));
+      allow delete: if false;
+    }
+
+    match /customers/{customerId}/bottleRecords/{bottleId} {
+      allow read: if activeOwner(customerId);
+      allow create: if activeOwner(customerId)
+        && (bottleId.matches('BTL-.*') ? newBottleNumber(customerId, bottleId)
+          : !request.resource.data.keys().hasAny(['legacyBottleId', 'previousBottleId']));
+      allow update: if activeOwner(customerId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'returnRequestedAt'])
+        && request.resource.data.status in ['Return requested','Voided'];
+    }
+
+    // ── Customer sub-collections ────────────────────────────────────
+    match /customers/{customerId}/orders/{orderId} {
+      function owner() { return activeOwner(customerId); }
+      allow read: if owner();
+      allow create: if owner() && request.resource.data.status == 'Placed'
+        && (!orderId.matches('ORD-.*') || newOrderNumber(customerId, orderId))
+        && !request.resource.data.keys().hasAny(['refundStatus', 'refundNote', 'refundAmount', 'refundReviewedAt', 'cancellationReason', 'cancelledAt']);
+      allow update: if owner() && resource.data.status == 'Placed'
+        && request.resource.data.status == 'Cancelled'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','cancelledAt','cancellationReason','refundStatus'])
+        && request.resource.data.cancelledAt == request.time
+        && request.resource.data.cancellationReason is string
+        && request.resource.data.cancellationReason.size() > 0
+        && request.resource.data.cancellationReason.size() <= 250
+        && (resource.data.paymentMethod == 'GCash'
+          ? request.resource.data.refundStatus == 'Pending review'
+          : !request.resource.data.keys().hasAny(['refundStatus']));
+      match /paymentProofs/{proof} {
+        allow read: if owner() || isAdmin();
+        allow create: if owner() && getAfter(/databases/$(database)/documents/customers/$(customerId)/orders/$(orderId)).data.status == 'Placed';
+        allow write: if isAdmin();
+      }
+    }
+    match /customers/{customerId}/{collection}/{document=**} {
+      allow read, create, update: if collection != 'orders' && collection != 'bottleRecords' && (activeOwner(customerId) || isAdmin());
+      allow delete: if false;
+    }
+
+    // ── COLLECTION GROUP QUERIES (REQUIRED for collectionGroup) ─────
+    // Admin dashboard uses _db.collectionGroup('orders') and _db.collectionGroup('bottleRecords')
+    // Firestore rules REQUIRE /{path=**}/collectionName/{id} syntax for collection group queries!
+    match /{path=**}/orders/{orderId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /{path=**}/bottleRecords/{recordId} {
+      allow read, write: if isAdmin();
+    }
+  }
+}
